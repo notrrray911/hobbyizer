@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Моя коллекция{% endblock %}
+
+{% block content %}
+<div class="collection-page">
+    <div class="container">
+        <div class="collection-header">
+            <h1 class="section-title">Моя коллекция</h1>
+            <p class="page-description">Ваши сохранённые идеи (хранятся в браузере)</p>
+        </div>
+
+        <div id="collection-container">
+            <div class="empty-collection" id="empty-collection">
+                <div class="empty-icon">
+                    <i class="fas fa-bookmark fa-3x"></i>
+                </div>
+                <h3>Ваша коллекция пуста</h3>
+                <p>Нажмите «Сохранить» на любой идее, чтобы добавить её сюда</p>
+            </div>
+            <div class="ideas-grid" id="saved-hobbies-grid" style="display: none;">
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Получаем все сохранённые ID и отображаем идеи
+function getSavedIdeas() {
+    try {
+        const saved = localStorage.getItem('savedIdeas');
+        return saved ? new Set(JSON.parse(saved)) : new Set();
+    } catch (e) {
+        return new Set();
+    }
+}
+
+function saveSavedIdeas(idsSet) {
+    try {
+        localStorage.setItem('savedIdeas', JSON.stringify([...idsSet]));
+    } catch (e) {
+        showToast('Ошибка сохранения', 'error');
+    }
+}
+
+function showToast(message, type = 'info') {
+    const toast = document.createElement('div');
+    toast.className = `notification notification-${type}`;
+    toast.innerHTML = `
+        <div class="notification-icon">
+            <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+        </div>
+        <div class="notification-content">
+            <p>${message}</p>
+        </div>
+        <button class="notification-close" onclick="this.parentElement.remove()">×</button>
+    `;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.classList.add('show'), 10);
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 400);
+    }, 3000);
+}
+
+
+// Удалить идею из коллекции
+function removeFromCollection(ideaId) {
+    const saved = getSavedIdeas();
+    saved.delete(ideaId);
+    saveSavedIdeas(saved);
+
+    // Удаляем карточку
+    const card = document.querySelector(`.idea-card[data-idea-id="${ideaId}"]`);
+    if (card) card.remove();
+
+    // Проверяем, остались ли идеи
+    const grid = document.getElementById('saved-hobbies-grid');
+    if (grid && grid.children.length === 0) {
+        document.getElementById('empty-collection').style.display = 'block';
+        grid.style.display = 'none';
+    }
+
+    showToast('Идея удалена из коллекции', 'info');
+
+    // Оповещаем другие вкладки
+    window.dispatchEvent(new Event('savedIdeasChanged'));
+}
+
+
+async function loadCollectionFromStorage() {
+    const savedIds = JSON.parse(localStorage.getItem('savedIdeas') || '[]');
+    const grid = document.getElementById('saved-hobbies-grid');
+    const empty = document.getElementById('empty-collection');
+
+    if (savedIds.length === 0) {
+        empty.style.display = 'block';
+        grid.style.display = 'none';
+        return;
+    }
+
+    empty.style.display = 'none';
+    grid.style.display = 'grid';
+    grid.innerHTML = '<div class="loading"><i class="fas fa-spinner fa-spin"></i> Загрузка...</div>';
+
+    try {
+        // Получаем идеи с сервера по ID
+        const response = await fetch('/api/get_ideas_by_ids', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: savedIds })
+        });
+        const data = await response.json();
+
+        if (data.success && data.ideas) {
+            grid.innerHTML = '';
+            data.ideas.forEach(idea => {
+                const card = document.createElement('div');
+                card.className = 'idea-card';
+                card.innerHTML = `
+                    <div class="idea-category">${idea.category}</div>
+                    <h4>${idea.title}</h4>
+                    <p class="idea-description">${idea.description.slice(0, 120)}...</p>
+                    <div class="idea-actions">
+                        <button class="btn-action small saved" onclick="removeFromCollection(${idea.id})">
+                            <i class="fas fa-trash"></i> Удалить
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+    } catch (e) {
+        console.error(e);
+        grid.innerHTML = '<p class="error-message">Ошибка загрузки коллекции</p>';
+    }
+}
+
+// Перезагружать при изменении
+window.addEventListener('savedIdeasChanged', loadCollectionFromStorage);
+document.addEventListener('DOMContentLoaded', loadCollectionFromStorage);
+</script>
+{% endblock %}

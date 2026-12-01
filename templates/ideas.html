@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} - Генератор идей для хобби{% endblock %}
+
+{% block content %}
+<div class="ideas-page">
+    <h1>{{ title }}</h1>
+
+    {% if categories %}
+        <!-- Показываем идеи по категориям -->
+        {% for category, cat_ideas in categories.items() %}
+        <div class="category-section">
+            <h2 class="category-title">{{ category }}</h2>
+            <div class="ideas-grid">
+                {% for idea in cat_ideas %}
+                <div class="idea-card">
+                    <div class="idea-category">{{ idea.category }}</div>
+                    <h4>{{ idea.title }}</h4>
+                    <p class="idea-meta">
+                        <span><i class="fas fa-clock"></i>
+                            {% if idea.time_required == 'short' %}До 1 часа
+                            {% elif idea.time_required == 'medium' %}1-3 часа
+                            {% elif idea.time_required == 'long' %}Более 3 часов
+                            {% else %}{{ idea.time_required }}{% endif %}
+                        </span>
+                        <span><i class="fas fa-wallet"></i>
+                            {% if idea.budget == 'free' %}Бесплатно
+                            {% elif idea.budget == 'low' %}Низкий
+                            {% elif idea.budget == 'medium' %}Средний
+                            {% elif idea.budget == 'high' %}Высокий
+                            {% else %}{{ idea.budget }}{% endif %}
+                        </span>
+                        <span><i class="fas fa-map-marker-alt"></i>
+                            {% if idea.location == 'indoor' %}Дома
+                            {% elif idea.location == 'outdoor' %}На улице
+                            {% elif idea.location == 'both' %}Любое
+                            {% else %}{{ idea.location }}{% endif %}
+                        </span>
+                    </p>
+                    <p class="idea-description">{{ idea.description[:150] }}...</p>
+                    <div class="idea-actions">
+                        <button
+                            data-idea-id="{{ idea.id }}"
+                            onclick="voteIdea({{ idea.id }})"
+                            class="btn-action vote-button"
+                            aria-label="Голосовать за идею"
+                        >
+                            {% if idea.id in session.get('voted_ideas', []) %}
+                                <i class="fas fa-heart"></i> {{ idea.votes }}
+                            {% else %}
+                                <i class="far fa-heart"></i> {{ idea.votes }}
+                            {% endif %}
+                        </button>
+                        <button
+                            data-idea-id="{{ idea.id }}"
+                            class="btn-action small save-btn"
+                            onclick="toggleSaveIdea({{ idea.id }})"
+                        >
+                            <i class="far fa-bookmark"></i> Сохранить
+                        </button>
+                        <button onclick="shareIdea({{ idea.id }})" class="btn-action small">
+                            <i class="fas fa-share-alt"></i> Поделиться
+                        </button>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+        {% elif ideas %}
+        <!-- Показываем все идеи списком -->
+        <div class="ideas-grid">
+            {% for idea in ideas %}
+            <div class="idea-card">
+                <div class="idea-category">{{ idea.category }}</div>
+                <h4>{{ idea.title }}</h4>
+                <p class="idea-meta">
+                    <span><i class="fas fa-clock"></i>
+                        {% if idea.time_required == 'short' %}До 1 часа
+                        {% elif idea.time_required == 'medium' %}1-3 часа
+                        {% elif idea.time_required == 'long' %}Более 3 часов
+                        {% else %}{{ idea.time_required }}{% endif %}
+                    </span>
+                    <span><i class="fas fa-wallet"></i>
+                        {% if idea.budget == 'free' %}Бесплатно
+                        {% elif idea.budget == 'low' %}Низкий
+                        {% elif idea.budget == 'medium' %}Средний
+                        {% elif idea.budget == 'high' %}Высокий
+                        {% else %}{{ idea.budget }}{% endif %}
+                    </span>
+                    <span><i class="fas fa-map-marker-alt"></i>
+                        {% if idea.location == 'indoor' %}Дома
+                        {% elif idea.location == 'outdoor' %}На улице
+                        {% elif idea.location == 'both' %}Любое
+                        {% else %}{{ idea.location }}{% endif %}
+                    </span>
+                </p>
+                <p class="idea-description">{{ idea.description[:150] }}...</p>
+                <div class="idea-actions">
+                    <button
+                        data-idea-id="{{ idea.id }}"
+                        onclick="voteIdea({{ idea.id }})"
+                        class="btn-action vote-button"
+                        aria-label="Голосовать за идею"
+                    >
+                        {% if idea.id in session.get('voted_ideas', []) %}
+                            <i class="fas fa-heart"></i> {{ idea.votes }}
+                        {% else %}
+                            <i class="far fa-heart"></i> {{ idea.votes }}
+                        {% endif %}
+                    </button>
+                    <button
+                        data-idea-id="{{ idea.id }}"
+                        class="btn-action small save-btn"
+                        onclick="toggleSaveIdea({{ idea.id }})"
+                    >
+                        <i class="far fa-bookmark"></i> Сохранить
+                    </button>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="no-ideas-message">
+            <i class="fas fa-inbox fa-3x"></i>
+            <h3>Пока нет сохраненных идей</h3>
+            <p>Найдите интересные идеи в <a href="{{ url_for('community') }}">сообществе</a> и сохраните их сюда!</p>
+            <a href="{{ url_for('community') }}" class="btn-primary">Посмотреть идеи сообщества</a>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function voteIdea(ideaId) {
+        fetch(`/vote/${ideaId}`, { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Находим кнопку
+                    const button = document.querySelector(`button[data-idea-id="${ideaId}"]`);
+                    if (!button) return;
+
+                    // Обновляем содержимое: иконка + число
+                    if (data.voted) {
+                        button.innerHTML = `<i class="fas fa-heart"></i> ${data.votes}`;
+                    } else {
+                        button.innerHTML = `<i class="far fa-heart"></i> ${data.votes}`;
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Ошибка голосования:', error);
+                showToast('Не удалось отправить голос', 'error');
+            });
+    }
+
+
+    function getSavedIdeas() {
+        try {
+            const saved = localStorage.getItem('savedIdeas');
+            return saved ? new Set(JSON.parse(saved)) : new Set();
+        } catch (e) {
+            return new Set();
+        }
+    }
+
+
+    function saveSavedIdeas(idsSet) {
+        try {
+            localStorage.setItem('savedIdeas', JSON.stringify([...idsSet]));
+        } catch (e) {
+            showToast('Не удалось сохранить коллекцию', 'error');
+        }
+    }
+
+
+    function toggleSaveIdea(ideaId) {
+        const saved = getSavedIdeas();
+        const button = document.querySelector(`button[data-idea-id="${ideaId}"].save-btn`);
+        if (!button) return;
+
+        if (saved.has(ideaId)) {
+            saved.delete(ideaId);
+            button.innerHTML = '<i class="far fa-bookmark"></i> Сохранить';
+            button.classList.remove('saved');
+            showToast('Идея удалена из коллекции', 'info');
+        } else {
+            saved.add(ideaId);
+            button.innerHTML = '<i class="fas fa-bookmark"></i> Сохранено';
+            button.classList.add('saved');
+            showToast('Идея сохранена!', 'success');
+        }
+
+        saveSavedIdeas(saved);
+        window.dispatchEvent(new Event('savedIdeasChanged'));
+    }
+
+
+    function shareIdea(ideaId) {
+        // Простая реализация шаринга
+        if (navigator.share) {
+            navigator.share({
+                title: document.title,
+                text: 'Посмотрите эту интересную идею для хобби!',
+                url: window.location.href
+            });
+        } else {
+            // Копируем ссылку в буфер обмена
+            navigator.clipboard.writeText(window.location.href).then(() => {
+                showToast('Ссылка скопирована в буфер обмена!', 'success');
+            });
+        }
+    }
+
+
+    function updateSaveButtons() {
+        const saved = getSavedIdeas();
+        document.querySelectorAll('.save-btn').forEach(button => {
+            const ideaId = parseInt(button.getAttribute('data-idea-id'));
+            if (saved.has(ideaId)) {
+                button.innerHTML = '<i class="fas fa-bookmark"></i> Сохранено';
+                button.classList.add('saved');
+            } else {
+                button.innerHTML = '<i class="far fa-bookmark"></i> Сохранить';
+                button.classList.remove('saved');
+            }
+        });
+    }
+
+
+    window.addEventListener('storage', () => updateSaveButtons());
+    document.addEventListener('DOMContentLoaded', updateSaveButtons);
+</script>
+{% endblock %}
